@@ -8,6 +8,14 @@
     "owner": "Mitja Henner",
     "versions": [
       {
+        "changelog": "Fix session counter staleness on Jellyfin 12.\n\nJellyfin 12 removed legacy Events-based websockets (jellyfin-web PR #7838), so the widget's real-time subscription silently died and fell back to blind 30s polling — playback-stop counters stayed stale for ~20s.\n\n- Sessions now subscribed via the @jellyfin/sdk bridge: `ApiClient.subscribe(['Sessions'], cb)`\n- Legacy Events path kept as fallback for Jellyfin ≤ 11\n- Safety net: HTTP refresh when no websocket event arrives for 60s\n- Proper SDK unsubscribe on widget destroy\n\nInstall via the plugin catalog or attach the DLL from this release.",
+        "checksum": "5bc9cf4392272397223479c38d7df914",
+        "sourceUrl": "https://github.com/MitjaHenner/ActiveStreams/releases/download/v1.3.1.0/active-streams_1.3.1.0.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-06T21:11:19Z",
+        "version": "1.3.1.0"
+      },
+      {
         "changelog": "Jellyfin 12 experimental layout support: header icon now appears in the MUI toolbar. New: active streams button also shown in the video player OSD header.",
         "checksum": "3703ce93f848d4c72767315a16ba8ddb",
         "sourceUrl": "https://github.com/MitjaHenner/ActiveStreams/releases/download/v1.3.0.0/active-streams_1.3.0.0.zip",
