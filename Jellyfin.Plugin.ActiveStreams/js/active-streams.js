@@ -984,18 +984,41 @@
 	//   Events.on(serverNotifications, SessionMessageType.Sessions, handler);
 	let _wsPollTimer = null;
 	let _wsSubscribed = false;
+	let _wsUnsubscribeSdk = null;
+	let _lastWsEventTime = 0;
 
 	const startPollFallback = () => {
 		if (_wsPollTimer) return;
 		// Safety net: re-send SessionsStart after a socket reconnect (the server
-		// subscription dies with the socket). While the subscription is healthy,
-		// WS events keep the icon fresh, so we skip the HTTP poll.
+		// subscription dies with the socket), and poll whenever WS events have
+		// been silent for over a minute (covers a silently dead subscription).
 		_wsPollTimer = setInterval(() => {
-			if (!ensureSessionsSubscription()) updateCounter();
+			if (!ensureSessionsSubscription()) {
+				updateCounter();
+			} else if (Date.now() - _lastWsEventTime > 60_000) {
+				updateCounter();
+			}
 		}, 30_000);
 	};
 
 	const ensureSessionsSubscription = () => {
+		// Jellyfin 12 moved the web UI onto the @jellyfin/sdk websocket bridge:
+		// the legacy window.ServerNotifications/Events eventing was removed
+		// (jellyfin-web PR #7838), so prefer ApiClient.subscribe when present.
+		if (typeof ApiClient.subscribe === "function" && !_wsSubscribed) {
+			try {
+				_wsUnsubscribeSdk = ApiClient.subscribe(["Sessions"], () => {
+					_lastWsEventTime = Date.now();
+					updateCounter();
+				});
+				_wsSubscribed = true;
+				return true;
+			} catch (e) {
+				console.warn(`${LOG} SDK websocket subscribe failed:`, e);
+			}
+		}
+
+		// Legacy path (Jellyfin ≤ 11 web UI).
 		const sn = window.ServerNotifications;
 		if (!sn || typeof Events === "undefined") {
 			// Not ready yet — the next poll tick will pick this up.
@@ -1003,7 +1026,10 @@
 		}
 		if (!_wsHandler) {
 			// sn is a page-level singleton, so the listener survives reconnects.
-			_wsHandler = () => updateCounter();
+			_wsHandler = () => {
+				_lastWsEventTime = Date.now();
+				updateCounter();
+			};
 			Events.on(sn, "Sessions", _wsHandler);
 		}
 		try {
@@ -1040,6 +1066,14 @@
 			_wsPollTimer = null;
 		}
 		_wsSubscribed = false;
+		if (_wsUnsubscribeSdk) {
+			try {
+				_wsUnsubscribeSdk();
+			} catch (e) {
+				console.warn(`${LOG} SDK websocket unsubscribe failed:`, e);
+			}
+			_wsUnsubscribeSdk = null;
+		}
 		if (!_wsHandler) return;
 		try {
 			ApiClient.sendMessage("SessionsStop", null);
