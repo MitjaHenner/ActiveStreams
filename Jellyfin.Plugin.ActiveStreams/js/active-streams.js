@@ -38,7 +38,7 @@
 			return (
 				style.getPropertyValue("--activeColor")?.trim() || "rgb(119, 91, 244)"
 			);
-		} catch (_) {
+		} catch {
 			return "rgb(119, 91, 244)";
 		}
 	};
@@ -62,6 +62,14 @@
   width: 40px;
   height: 40px;
   flex-shrink: 0;
+}
+#as-active-streams.as-in-osd {
+  width: 48px;
+  height: 48px;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 #as-active-streams .as-icon {
   display: inline-flex;
@@ -492,7 +500,7 @@
 		if (_pluginConfig) return _pluginConfig;
 		try {
 			_pluginConfig = await ApiClient.getPluginConfiguration(PLUGIN_ID);
-		} catch (_) {
+		} catch {
 			_pluginConfig = { IsEnabled: true, ShowForAdminsOnly: true };
 		}
 		return _pluginConfig;
@@ -504,7 +512,7 @@
 			try {
 				_currentUser = await ApiClient.getCurrentUser();
 				return _currentUser;
-			} catch (e) {
+			} catch {
 				if (i < retries - 1) {
 					await new Promise((r) => setTimeout(r, 300));
 				}
@@ -730,7 +738,7 @@
 					} else {
 						window.location.hash = `#!/details?id=${item.Id}`;
 					}
-				} catch (_) {
+				} catch {
 					window.location.hash = `#!/details?id=${item.Id}`;
 				}
 			});
@@ -1266,10 +1274,20 @@
 	};
 
 	// ── Panel ────────────────────────────────────────────────────────────────
+	let _headerPanelTop = "";
+
 	const togglePanel = () => {
 		const panel = document.getElementById("as-active-streams-panel");
 		if (!panel) return;
 		_panelOpen = !_panelOpen;
+		if (_panelOpen) {
+			// When the button sits in the video player top bar, anchor the panel
+			// under the OSD bar instead of the (absent) page header.
+			const btn = document.getElementById("as-active-streams");
+			panel.style.top = btn?.closest(".osdHeader, .videoOsd-appBar")
+				? btn.getBoundingClientRect().bottom + 2 + "px"
+				: _headerPanelTop;
+		}
 		panel.classList.toggle("as-panel-open", _panelOpen);
 		if (_panelOpen) updateCounter();
 	};
@@ -1315,10 +1333,12 @@
 		const skinHeaderHeight = skinHeader?.getBoundingClientRect().height || 0;
 		if (skinHeaderHeight > 0) {
 			panel.style.top = skinHeaderHeight + 2 + "px";
+			_headerPanelTop = panel.style.top;
 		} else {
 			const appBar = document.querySelector(".MuiAppBar-root");
 			if (appBar) {
 				panel.style.top = appBar.getBoundingClientRect().height + 2 + "px";
+				_headerPanelTop = panel.style.top;
 			}
 		}
 
@@ -1367,30 +1387,123 @@
 
 	// ── Header button ────────────────────────────────────────────────────────
 	// Find Jellyfin's header-right container without JE helpers
+	const hiddenByInlineStyle = (element) => {
+		for (
+			let node = element;
+			node && node !== document.body;
+			node = node.parentElement
+		) {
+			if (node.style?.display === "none") return true;
+		}
+		return false;
+	};
+
+	// Jellyfin 12's experimental layout keeps the legacy header in the DOM but
+	// hides it with a display:none wrapper — markup alone is not enough.
+	const isRenderedHeader = (element) =>
+		!!element &&
+		!hiddenByInlineStyle(element) &&
+		element.offsetParent !== null;
+
+	let _muiButtonCssInjected = false;
+	const injectMuiButtonCss = () => {
+		if (_muiButtonCssInjected) return;
+		_muiButtonCssInjected = true;
+		// The legacy .headerButton/.paper-icon-button-light classes size
+		// themselves in em relative to the inherited font-size, which was
+		// tuned for the old .skinHeader context. Inside the MUI toolbar the
+		// ambient font-size differs, so pin them to MUI's ~48px button /
+		// 24px icon convention. !important because the #as-active-streams
+		// fixed-size rules otherwise outrank this.
+		const style = document.createElement("style");
+		style.id = "as-active-streams-mui-fix";
+		style.textContent = `
+.MuiToolbar-root .headerButton.paper-icon-button-light {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  width: 48px !important;
+  height: 48px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-size: 16px !important;
+}
+.MuiToolbar-root .headerButton.paper-icon-button-light > .material-icons {
+  font-size: 24px !important;
+}
+`;
+		document.head.appendChild(style);
+	};
+
 	const getHeaderRightContainer = () => {
 		// Jellyfin 10.x / 11.x — dailymode header
-		let container = document.querySelector(".headerRight");
-		if (container) return container;
+		const legacy = document.querySelector(".headerRight");
+		if (isRenderedHeader(legacy)) return legacy;
 
 		// Jellyfin 10.x — dashboard-style
-		container = document.querySelector(".headerLoggedIn");
-		if (container) return container;
+		const headerLoggedIn = document.querySelector(".headerLoggedIn");
+		if (isRenderedHeader(headerLoggedIn)) return headerLoggedIn;
 
-		// Jellyfin 12+ experimental MUI layout
-		const toolbar = document.querySelector(".MuiToolbar-root");
-		if (toolbar) {
-			// Find the right-side action area
-			const actions =
-				toolbar.querySelector(".MuiToolbar-sectionRight") ||
-				toolbar.querySelector('[class*="sectionRight"]') ||
-				toolbar.querySelector('[class*="actions"]');
-			if (actions) return actions;
-			// Fallback: last flex child of toolbar
-			const children = toolbar.children;
-			if (children.length >= 2) return children[children.length - 1];
+		// Jellyfin 12 experimental layout: a React/MUI AppBar+Toolbar replaced
+		// the legacy header. Anchor on the user-menu button.
+		const userMenuButton = document.querySelector(
+			'[aria-controls="app-user-menu"]',
+		);
+		const toolbar =
+			userMenuButton?.closest(".MuiToolbar-root") ||
+			document.querySelector(".MuiAppBar-root .MuiToolbar-root");
+		if (!toolbar) return null;
+
+		injectMuiButtonCss();
+
+		let userMenuBox = userMenuButton;
+		while (userMenuBox && userMenuBox.parentElement !== toolbar) {
+			userMenuBox = userMenuBox.parentElement;
 		}
 
-		return null;
+		// Prefer Jellyfin's own button tray (the sibling before the user
+		// menu); never host inside another plugin's interactive button.
+		const buttonsTray = userMenuBox?.previousElementSibling;
+		const isInteractive = buttonsTray?.matches("button, a, [role='button']");
+		if (buttonsTray && !isInteractive) return buttonsTray;
+
+		// Fallback: a container we own — reuse one if a previous pass made it.
+		let container = toolbar.querySelector(":scope > .headerRight");
+		if (!container) {
+			container = document.createElement("div");
+			container.className = "headerRight";
+			container.dataset.asHeaderFallback = "";
+			if (userMenuBox) toolbar.insertBefore(container, userMenuBox);
+			else toolbar.appendChild(container);
+		}
+		return container;
+	};
+
+	// Video player OSD header (Jellyfin 12 MUI bar first, legacy dailymode
+	// osdHeader as fallback). Returns null on non-video pages.
+	const getOsdHeaderContainer = () => {
+		const bar = document.querySelector(".videoOsd-appBar");
+		if (bar) {
+			const menuButtons = bar.querySelectorAll(
+				'[aria-controls="app-sync-play-menu"], [aria-controls="app-remote-play-menu"]',
+			);
+			const visible =
+				[...menuButtons].find((el) => el.offsetParent !== null) ||
+				menuButtons[0];
+			return visible?.parentElement || null;
+		}
+		return document.querySelector(".skinHeader.osdHeader .headerRight");
+	};
+
+	// Jellyfin's videoosd styles hide every .headerButton in the player bar
+	// except back/cast/syncplay — drop those classes while inside the OSD and
+	// apply the OSD-specific sizing instead.
+	const syncPlacementClasses = (btn) => {
+		const inOsd = !!btn.closest(".osdHeader, .videoOsd-appBar");
+		btn.classList.toggle("as-in-osd", inOsd);
+		btn.classList.toggle("headerButton", !inOsd);
+		btn.classList.toggle("headerButtonRight", !inOsd);
 	};
 
 	const tryInjectHeader = (attempts = 0) => {
@@ -1400,16 +1513,19 @@
 			return;
 		}
 
-		const headerRight = getHeaderRightContainer();
+		const headerRight =
+			getOsdHeaderContainer() || getHeaderRightContainer();
 		if (!headerRight) {
 			setTimeout(() => tryInjectHeader(attempts + 1), 500);
 			return;
 		}
 
-		const btn = document.createElement("button");
+		// Older TV engines need the custom-element type as the second argument
+		// to createElement instead of an `is` attribute set afterwards.
+		const btn = document.createElement("button", "paper-icon-button-light");
 		btn.id = "as-active-streams";
 		btn.type = "button";
-		btn.className = "headerButton headerButtonRight paper-icon-button-light";
+		btn.classList.add("headerButton", "headerButtonRight", "paper-icon-button-light");
 		btn.title = "No active streams";
 
 		const icon = document.createElement("i");
@@ -1429,6 +1545,7 @@
 		});
 
 		headerRight.insertBefore(btn, headerRight.firstChild);
+		syncPlacementClasses(btn);
 		injectPanel();
 		applyThemeVars();
 		fetchInitial();
@@ -1438,7 +1555,13 @@
 	const startObserver = () => {
 		if (_observer) return;
 		const callback = () => {
-			if (!document.getElementById("as-active-streams")) tryInjectHeader(0);
+			if (!document.getElementById("as-active-streams")) {
+				tryInjectHeader(0);
+			} else {
+				// A remount may have restored the button without its placement
+				// classes (or vice versa) — keep them in sync with its parent.
+				syncPlacementClasses(document.getElementById("as-active-streams"));
+			}
 		};
 		const mo = new MutationObserver(callback);
 		mo.observe(document.body, { childList: true, subtree: true });
@@ -1488,6 +1611,8 @@
 			document.getElementById("as-active-streams")?.remove();
 			document.getElementById("as-active-streams-panel")?.remove();
 			document.getElementById("as-active-streams-styles")?.remove();
+			document.getElementById("as-active-streams-mui-fix")?.remove();
+			_muiButtonCssInjected = false;
 			_panelOpen = false;
 			_broadcastFormOpen = false;
 		},
