@@ -919,7 +919,9 @@
 	const updateCounter = async () => {
 		// Retry WebSocket setup if it hasn't been established yet.
 		// window.ServerNotifications may not be ready on first call.
-		if (!_wsHandler) startWebSocket();
+		// The SDK path sets _wsSubscribed without ever setting _wsHandler,
+		// so check both before re-entering startWebSocket().
+		if (!_wsHandler && !_wsSubscribed) startWebSocket();
 
 		const sessions = await fetchSessions();
 		_lastUpdated = new Date();
@@ -1012,6 +1014,9 @@
 					updateCounter();
 				});
 				_wsSubscribed = true;
+				// Suppress the 60s-silence fallback poll on mount: an idle
+				// server simply has no events to send yet.
+				_lastWsEventTime = Date.now();
 				return true;
 			} catch (e) {
 				console.warn(`${LOG} SDK websocket subscribe failed:`, e);
@@ -1046,6 +1051,7 @@
 			if (!_wsSubscribed) {
 				ApiClient.sendMessage("SessionsStart", "0,1500");
 				_wsSubscribed = true;
+				_lastWsEventTime = Date.now();
 			}
 			return true;
 		} catch (e) {
