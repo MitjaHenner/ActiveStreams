@@ -59,4 +59,5 @@ Plugin.cs entry point, Configuration page for settings, and a JS widget that sub
 - **`build.yaml` is the Jellyfin plugin manifest** — controls name, version, category, owner, and artifact paths. Must match `<Version>` in the csproj (append `.0` for the 4-component format).
 - **Embedded resources** (`js/active-streams.js`, `Configuration/configPage.html`) are baked into the DLL. Changes require a rebuild to take effect.
 - **Widget lifecycle:** `initialize()` on mount (starts WebSocket), `destroy()` on unmount (stops WebSocket). Both are called by the Jellyfin UI framework.
+- **`gh-pages` is CI-managed — never edit or push it locally:** the "Publish Plugin" workflow's `generate` job (Kevinjil/jellyfin-plugin-repo-action) regenerates the plugin-repo manifest on `origin/gh-pages` ("Regenerate Jellyfin plugin repository" commits) on every release. `origin/gh-pages` is the source of truth; the stale local checkout was deleted 2026-12-12.
 <!-- END bigpowers:learned-preferences -->
