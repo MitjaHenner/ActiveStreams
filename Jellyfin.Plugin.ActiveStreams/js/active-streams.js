@@ -911,7 +911,9 @@
 			panel.appendChild(footer);
 		}
 		if (_lastUpdated) {
-			footer.textContent = `Updated ${_lastUpdated.toLocaleTimeString()}`;
+			// Force 24-hour: the browser locale default (en-US) renders AM/PM
+			// regardless of the OS 24-hour clock setting. See specs/bugs/BUG-001.
+			footer.textContent = `Updated ${_lastUpdated.toLocaleTimeString(undefined, { hour12: false })}`;
 		}
 	};
 
