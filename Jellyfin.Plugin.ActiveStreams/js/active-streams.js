@@ -240,6 +240,7 @@
   letter-spacing: 0.3px;
 }
 .as-badge-direct    { background: rgba(16,185,129,0.15); color: #6ee7b7; }
+.as-badge-stream    { background: rgba(56,189,248,0.15); color: #7dd3fc; }
 .as-badge-transcode { background: rgba(245,158,11,0.15); color: #fcd34d; }
 .as-badge-neutral   { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.45); }
 .as-badge-reason    { background: rgba(239,68,68,0.12); color: #fca5a5; font-style: italic; }
@@ -597,7 +598,11 @@
 				});
 			}
 		} else {
-			badges.push({ label: "Direct Play", cls: "as-badge-direct" });
+			if (ps.PlayMethod === "DirectStream") {
+				badges.push({ label: "Direct Stream", cls: "as-badge-stream" });
+			} else {
+				badges.push({ label: "Direct Play", cls: "as-badge-direct" });
+			}
 			const stream = session.NowPlayingItem?.MediaStreams?.find(
 				(s) => s.Type === "Video",
 			);
