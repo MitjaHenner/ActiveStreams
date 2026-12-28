@@ -1680,6 +1680,7 @@
 		destroy() {
 			_generation++; // invalidate in-flight fetches and header-inject retries
 			_currentUser = null; // user may have switched; re-resolve on next initialize
+			_pluginConfig = null; // config may have changed while hidden; refetch on next initialize
 			stopWebSocket();
 			stopObserver();
 			if (_hashListener) {
