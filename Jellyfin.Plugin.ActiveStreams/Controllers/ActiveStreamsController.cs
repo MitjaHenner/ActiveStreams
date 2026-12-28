@@ -90,12 +90,12 @@ public class ActiveStreamsController : ControllerBase
     {
         var sessions = _sessionManager.Sessions.ToArray();
         var isAdmin = User?.Identity is { IsAuthenticated: true }
-            && User.IsInRole("Administrators");
+            && User.IsInRole("Administrator");
         var currentUserId = UserHelper.GetCurrentUserId(User);
 
-        // Token auth passes [Authorize] but may carry no claims.
-        // When we can't resolve the user ID, return all sessions
-        // (matches Jellyfin-Enhanced reference behaviour).
+        // Defensive fallback: auth passes [Authorize] but may carry no
+        // resolvable user id claim. When we can't resolve it, return all
+        // sessions.
         var currentUserIdStr = currentUserId?.ToString();
         var result = sessions
             .Where(s => isAdmin || currentUserIdStr == null || s.UserId.ToString() == currentUserIdStr)

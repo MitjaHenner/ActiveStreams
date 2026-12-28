@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace Jellyfin.Plugin.ActiveStreams.Controllers;
 
@@ -19,8 +20,11 @@ public static class UserHelper
             return null;
         }
 
-        // Try multiple claim types that Jellyfin uses across versions
-        var idClaim = user.FindFirst("id")?.Value
+        // Jellyfin 12 issues the user id as the "Jellyfin-UserId" claim (Guid, "N"
+        // format); 10.x used ClaimTypes.NameIdentifier. Try the 12 claim first
+        // (case-insensitive, matching Jellyfin-Enhanced), then legacy fallbacks.
+        var idClaim = FindClaimValue(user, "Jellyfin-UserId")
+                     ?? user.FindFirst("id")?.Value
                      ?? user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
                      ?? user.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
                      ?? user.FindFirst("nameidentifier")?.Value;
@@ -31,4 +35,7 @@ public static class UserHelper
 
         return null;
     }
+
+    private static string? FindClaimValue(System.Security.Claims.ClaimsPrincipal user, string type)
+        => user.Claims.FirstOrDefault(c => c.Type.Equals(type, StringComparison.OrdinalIgnoreCase))?.Value;
 }
