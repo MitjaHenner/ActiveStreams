@@ -53,14 +53,19 @@ public class ActiveStreamsController : ControllerBase
     }
 
     /// <summary>
-    /// Debug endpoint — returns ALL sessions with raw claim info (no auth).
+    /// Debug endpoint — returns ALL sessions with raw claim info (admin only).
+    /// The auth token claim is excluded from the claim dump.
     /// </summary>
     /// <returns>Debug information about sessions and user claims.</returns>
     [HttpGet("debug-sessions")]
+    [Authorize(Policy = "RequiresElevation")]
     public IActionResult DebugSessions()
     {
         var sessions = _sessionManager.Sessions.ToArray();
-        var claims = User?.Claims.Select(c => new { c.Type, c.Value }).ToArray();
+        var claims = User?.Claims
+            .Where(c => !c.Type.Equals("Jellyfin-Token", StringComparison.OrdinalIgnoreCase))
+            .Select(c => new { c.Type, c.Value })
+            .ToArray();
 
         return Ok(new
         {
