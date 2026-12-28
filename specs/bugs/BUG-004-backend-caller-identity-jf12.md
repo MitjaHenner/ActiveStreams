@@ -93,3 +93,11 @@ e8b9bc8, BUG-002, BUG-003 ran under the manual-verification provision).
 - Patch bump implied if released — must touch both
   `Jellyfin.Plugin.ActiveStreams/Jellyfin.Plugin.ActiveStreams.csproj`
   (`<Version>`) and `build.yaml` (`version:`, 4-component).
+
+## Follow-up (2026-12-29 review)
+
+- Removed the dead `ClaimTypes.Name` fallback from the claim chain: Jellyfin
+  12 issues `Name` as the username, so `Guid.TryParse` never succeeds on it
+  (and a GUID-looking username would resolve to an unrelated user id).
+  Legacy id fallbacks (`"id"`, `NameIdentifier`, `"nameidentifier"`) kept for
+  10.x.
