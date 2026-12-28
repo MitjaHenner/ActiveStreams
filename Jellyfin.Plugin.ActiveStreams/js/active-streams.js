@@ -16,6 +16,8 @@
 	let _pluginConfig = null;
 	let _currentUser = null;
 	let _wsHandler = null;
+	let _generation = 0;
+	let _currentUserId = null;
 
 	// ── Helpers ──────────────────────────────────────────────────────────────
 	const ticksToTime = (ticks) => {
@@ -924,6 +926,7 @@
 
 	// ── Counter updater ──────────────────────────────────────────────────────
 	const updateCounter = async () => {
+		const startGeneration = _generation;
 		// Retry WebSocket setup if it hasn't been established yet.
 		// window.ServerNotifications may not be ready on first call.
 		// The SDK path sets _wsSubscribed without ever setting _wsHandler,
@@ -931,6 +934,7 @@
 		if (!_wsHandler && !_wsSubscribed) startWebSocket();
 
 		const sessions = await fetchSessions();
+		if (startGeneration !== _generation) return; // torn down / user switched mid-fetch
 		_lastUpdated = new Date();
 		const btn = document.getElementById("as-active-streams");
 		if (!btn) return;
@@ -996,12 +1000,44 @@
 	let _wsUnsubscribeSdk = null;
 	let _lastWsEventTime = 0;
 
+	// ── User-switch watchdog ─────────────────────────────────────────────────
+	// Vanilla jellyfin-web reloads the page on user switch, so stale state only
+	// arises when something switches users inside the SPA (Jellyfin-Enhanced's
+	// live user-switch feature, profile-switcher plugins). On a detected switch:
+	// tear everything down and re-initialize so the widget is re-evaluated for
+	// the new user — a non-admin never inherits the previous user's panel.
+	// Mirrors upstream Jellyfin-Enhanced's onUserChange→destroy /
+	// user-data-loaded→initialize pairing, adapted: those framework events do
+	// not exist standalone, so the check rides the 30s safety-net tick
+	// (detection latency: up to one tick). Limitation: the watchdog lives
+	// inside the poll timer, which only runs while the widget is visible — a
+	// hidden→visible switch is missed until page reload.
+	const checkUserSwitch = () => {
+		let uid = null;
+		try {
+			uid = ApiClient.getCurrentUserId?.() || null;
+		} catch {
+			return false; // ApiClient not ready — nothing to compare
+		}
+		if (!uid) return false; // signed out or session not established yet
+		if (_currentUserId === null) {
+			_currentUserId = uid; // first observation — baseline, not a switch
+			return false;
+		}
+		if (uid === _currentUserId) return false;
+		_currentUserId = uid;
+		window.ActiveStreams.destroy();
+		window.ActiveStreams.initialize();
+		return true;
+	};
+
 	const startPollFallback = () => {
 		if (_wsPollTimer) return;
 		// Safety net: re-send SessionsStart after a socket reconnect (the server
 		// subscription dies with the socket), and poll whenever WS events have
 		// been silent for over a minute (covers a silently dead subscription).
 		_wsPollTimer = setInterval(() => {
+			if (checkUserSwitch()) return; // switched: torn down + re-initialized
 			if (!ensureSessionsSubscription()) {
 				updateCounter();
 			} else if (Date.now() - _lastWsEventTime > 60_000) {
@@ -1553,7 +1589,8 @@
 		btn.classList.toggle("headerButtonRight", !inOsd);
 	};
 
-	const tryInjectHeader = (attempts = 0) => {
+	const tryInjectHeader = (attempts = 0, generation = _generation) => {
+		if (generation !== _generation) return; // torn down while retrying
 		if (document.getElementById("as-active-streams")) return;
 		if (attempts > 30) {
 			console.warn(`${LOG} Header injection failed after ${attempts} attempts.`);
@@ -1563,7 +1600,7 @@
 		const headerRight =
 			getOsdHeaderContainer() || getHeaderRightContainer();
 		if (!headerRight) {
-			setTimeout(() => tryInjectHeader(attempts + 1), 500);
+			setTimeout(() => tryInjectHeader(attempts + 1, generation), 500);
 			return;
 		}
 
@@ -1641,6 +1678,8 @@
 		},
 
 		destroy() {
+			_generation++; // invalidate in-flight fetches and header-inject retries
+			_currentUser = null; // user may have switched; re-resolve on next initialize
 			stopWebSocket();
 			stopObserver();
 			if (_hashListener) {
@@ -1676,6 +1715,8 @@
 			typeof ApiClient.getCurrentUserId === "function" &&
 			typeof ApiClient.getCurrentUser === "function"
 		) {
+			// Baseline the user id so the watchdog can detect an in-SPA switch.
+			_currentUserId = ApiClient.getCurrentUserId?.() || null;
 			window.ActiveStreams.initialize();
 		} else {
 			setTimeout(waitForApiClient, 200);
