@@ -53,14 +53,19 @@ public class ActiveStreamsController : ControllerBase
     }
 
     /// <summary>
-    /// Debug endpoint — returns ALL sessions with raw claim info (no auth).
+    /// Debug endpoint — returns ALL sessions with raw claim info (admin only).
+    /// The auth token claim is excluded from the claim dump.
     /// </summary>
     /// <returns>Debug information about sessions and user claims.</returns>
     [HttpGet("debug-sessions")]
+    [Authorize(Policy = "RequiresElevation")]
     public IActionResult DebugSessions()
     {
         var sessions = _sessionManager.Sessions.ToArray();
-        var claims = User?.Claims.Select(c => new { c.Type, c.Value }).ToArray();
+        var claims = User?.Claims
+            .Where(c => !c.Type.Equals("Jellyfin-Token", StringComparison.OrdinalIgnoreCase))
+            .Select(c => new { c.Type, c.Value })
+            .ToArray();
 
         return Ok(new
         {
@@ -88,14 +93,26 @@ public class ActiveStreamsController : ControllerBase
     [Authorize]
     public IActionResult GetSessions()
     {
+        var config = Plugin.Instance?.Configuration;
+        if (config == null || !config.IsEnabled)
+        {
+            return StatusCode(503, "Active Streams is not enabled.");
+        }
+
         var sessions = _sessionManager.Sessions.ToArray();
         var isAdmin = User?.Identity is { IsAuthenticated: true }
-            && User.IsInRole("Administrators");
+            && User.IsInRole("Administrator");
+
+        if (config.ShowForAdminsOnly && !isAdmin)
+        {
+            return Forbid();
+        }
+
         var currentUserId = UserHelper.GetCurrentUserId(User);
 
-        // Token auth passes [Authorize] but may carry no claims.
-        // When we can't resolve the user ID, return all sessions
-        // (matches Jellyfin-Enhanced reference behaviour).
+        // Defensive fallback: auth passes [Authorize] but may carry no
+        // resolvable user id claim. When we can't resolve it, return all
+        // sessions.
         var currentUserIdStr = currentUserId?.ToString();
         var result = sessions
             .Where(s => isAdmin || currentUserIdStr == null || s.UserId.ToString() == currentUserIdStr)
