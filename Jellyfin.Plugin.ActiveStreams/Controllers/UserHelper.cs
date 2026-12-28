@@ -23,10 +23,11 @@ public static class UserHelper
         // Jellyfin 12 issues the user id as the "Jellyfin-UserId" claim (Guid, "N"
         // format); 10.x used ClaimTypes.NameIdentifier. Try the 12 claim first
         // (case-insensitive, matching Jellyfin-Enhanced), then legacy fallbacks.
+        // ClaimTypes.Name is deliberately absent: Jellyfin 12 issues it as
+        // the username, which never parses as a user id.
         var idClaim = FindClaimValue(user, "Jellyfin-UserId")
                      ?? user.FindFirst("id")?.Value
                      ?? user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
-                     ?? user.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
                      ?? user.FindFirst("nameidentifier")?.Value;
         if (!string.IsNullOrWhiteSpace(idClaim) && Guid.TryParse(idClaim, out var id))
         {

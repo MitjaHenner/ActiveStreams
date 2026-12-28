@@ -110,12 +110,13 @@ public class ActiveStreamsController : ControllerBase
 
         var currentUserId = UserHelper.GetCurrentUserId(User);
 
-        // Defensive fallback: auth passes [Authorize] but may carry no
-        // resolvable user id claim. When we can't resolve it, return all
-        // sessions.
+        // Fail closed: Jellyfin 12 always issues a Jellyfin-UserId claim to
+        // authenticated principals (API keys get the Administrator role and
+        // are covered by isAdmin). A non-admin with no resolvable id sees no
+        // sessions rather than everyone's.
         var currentUserIdStr = currentUserId?.ToString();
         var result = sessions
-            .Where(s => isAdmin || currentUserIdStr == null || s.UserId.ToString() == currentUserIdStr)
+            .Where(s => isAdmin || s.UserId.ToString() == currentUserIdStr)
             .Select(s => new
             {
                 UserId = s.UserId,
@@ -181,6 +182,12 @@ public class ActiveStreamsController : ControllerBase
     [Authorize(Policy = "RequiresElevation")]
     public async Task<IActionResult> Broadcast([FromBody] BroadcastRequest request)
     {
+        var config = Plugin.Instance?.Configuration;
+        if (config == null || !config.IsEnabled)
+        {
+            return StatusCode(503, "Active Streams is not enabled.");
+        }
+
         if (string.IsNullOrWhiteSpace(request.Text))
         {
             return BadRequest("Message text is required.");

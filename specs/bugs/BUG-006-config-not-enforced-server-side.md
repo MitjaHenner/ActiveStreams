@@ -66,3 +66,16 @@ No C# test harness (precedent: BUG-004).
 - Foundation for the deferred trusted-users allow-list (owner deferred it
   in conversation, 2026-12-28).
 - Patch bump implied if released (both version files).
+
+## Follow-up (2026-12-29 review)
+
+- Fix approach item 2 was not implemented by 8d2a8be (GetSessions only).
+  Completed: `Broadcast` now returns 503 when `IsEnabled=false`, mirroring
+  `GetSessions`; admin-only stays via `RequiresElevation`. The verify matrix
+  entry "IsEnabled=false → sessions + broadcast → 503" is now satisfiable.
+- Hardening: `GetSessions` no longer falls back to "all sessions" when the
+  caller's user id is unresolvable. Jellyfin 12 always issues
+  `Jellyfin-UserId` (`CustomAuthenticationHandler`); API-key callers get the
+  `Administrator` role and are covered by `isAdmin`. A non-admin without a
+  resolvable id now receives an empty list (fail closed) instead of every
+  session.

@@ -113,3 +113,9 @@ Verification:
   `Jellyfin.Plugin.ActiveStreams/Jellyfin.Plugin.ActiveStreams.csproj`
   (`<Version>`) and `build.yaml` (`version:`, 4-component). Rides with the
   pending BUG-002 badge change for the next release.
+
+## Follow-up (2026-12-29 review)
+
+- `destroy()` now also resets the `_pluginConfig` cache, so a re-initialize
+  after a user switch re-fetches `IsEnabled`/`ShowForAdminsOnly` instead of
+  reusing values cached before the switch.
