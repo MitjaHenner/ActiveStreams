@@ -93,9 +93,21 @@ public class ActiveStreamsController : ControllerBase
     [Authorize]
     public IActionResult GetSessions()
     {
+        var config = Plugin.Instance?.Configuration;
+        if (config == null || !config.IsEnabled)
+        {
+            return StatusCode(503, "Active Streams is not enabled.");
+        }
+
         var sessions = _sessionManager.Sessions.ToArray();
         var isAdmin = User?.Identity is { IsAuthenticated: true }
             && User.IsInRole("Administrator");
+
+        if (config.ShowForAdminsOnly && !isAdmin)
+        {
+            return Forbid();
+        }
+
         var currentUserId = UserHelper.GetCurrentUserId(User);
 
         // Defensive fallback: auth passes [Authorize] but may carry no
